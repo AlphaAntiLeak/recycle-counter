@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no" />
+  <title>Recycling Counter — 2 Machines</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#1e88e5">
+  <style>
+    :root {
+      --blue: #1e88e5;
+      --green: #43a047;
+      --accent: #ffb300;
+      --light-bg: #f9f9f9;
+      --light-text: #111;
+      --dark-bg: #121212;
+      --dark-text: #f0f0f0;
+      --muted: #999;
+      --card: #1e1e1e;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100vh;
+      width: 100vw;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+      background: var(--dark-bg);
+      color: var(--dark-text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      transition: background 0.25s, color 0.25s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body.light { background: var(--light-bg); color: var(--light-text); }
+    header, footer { width: 100%; display:flex; align-items:center; justify-content:center; flex-direction:column; }
+    header { padding: 6px 10px 0 10px; }
+    h2 { margin: 4px 0 0; font-size: 1.06rem; text-align:center; }
+    #machineRow { display:flex; gap:8px; margin: 6px 0 2px; align-items:center; justify-content:center; }
+    button {
+      border: none; border-radius: 8px; color: #fff; cursor: pointer; font-size: 1rem;
+      padding: 10px 14px; transition: transform .02s, opacity .2s;
+    }
+    button:active { transform: translateY(1px) scale(0.99); }
+    .chip { padding: 6px 10px; font-size: .8rem; border-radius: 999px; }
+    #modeBtn { background:#666; }
+    #switchBtn { background: var(--blue); font-size:1.2rem; padding:8px 14px; }
+    #editNameBtn { background: var(--accent); color:#222; }
+    #undoBtn { background:#7b1fa2; }
+    #settingsBtn { background:#455a64; }
+    #exportBtn { background:#546e7a; }
+    #shareBtn { background:#6d4c41; }
+    #reset { background:#b00020; }
+
+    #wrap { flex: 1; width: 100%; max-width: 800px; display:flex; flex-direction:column; padding: 2px 10px; }
+    #counters {
+      flex: 1; display:flex; flex-direction:column; justify-content:center; gap: 10px;
+      padding: 6px; overflow: auto;
+    }
+    .row { display:flex; justify-content:center; gap: 18px; flex-wrap:wrap; }
+    .card {
+      background: var(--card); border-radius: 10px; padding: 10px; min-width: 150px; text-align:center;
+      box-shadow: 0 2px 12px rgba(0,0,0,.25);
+    }
+    body.light .card { background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.08); }
+    .label { font-size:.9rem; font-weight: 700; margin-bottom:4px; }
+    .count { font-size:1.7rem; margin: 4px 0 6px; user-select:none; }
+    .counter button { width:64px; height:44px; font-size:1.2rem; margin: 3px; touch-action: manipulation; }
+    .hint { font-size:.72rem; color: var(--muted); margin-top:2px; }
+    .totals {
+      display:grid; grid-template-columns: 1fr auto; gap: 6px 10px; padding: 10px; border-top: 1px dashed #444;
+      margin-top: 10px;
+    }
+    .totals div { font-size:.95rem; }
+    .money { font-variant-numeric: tabular-nums; }
+    .theme-1 button, .theme-1 .card { outline: 2px solid rgba(30,136,229,.15); }
+    .theme-2 button, .theme-2 .card { outline: 2px solid rgba(67,160,71,.15); }
+
+    #footerNote { font-size: .7rem; color: var(--muted); margin: 8px 0 10px; }
+    body.light #footerNote { color: #666; }
+
+    #counters.animate { animation: fade 0.2s ease-in-out forwards; }
+    @keyframes fade { 0%{opacity:1} 49%{opacity:0} 51%{opacity:0} 100%{opacity:1} }
+
+    /* Simple modal */
+    dialog { border:none; border-radius: 12px; padding: 0; width: min(520px, 92vw); }
+    dialog::backdrop { background: rgba(0,0,0,.5); }
+    .modal { padding: 14px; }
+    .modal h3 { margin: 0 0 8px; }
+    .modal .row { gap: 10px; justify-content: stretch; }
+    .field { display:flex; align-items:center; justify-content:space-between; gap: 12px; padding: 6px 0; }
+    .field label { flex: 1; font-size:.95rem; }
+    .field input { width: 120px; padding: 8px; border-radius: 8px; border: 1px solid #ccc; font-size:1rem; }
+    .modal-actions { display:flex; gap:8px; justify-content:flex-end; padding: 10px 2px 2px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h2 id="machineText">Currently on: Machine 1</h2>
+    <div id="machineRow">
+      <button id="modeBtn" class="chip" title="Light / Dark">☀︎ / 🌙</button>
+      <button id="editNameBtn" class="chip" title="Rename machine">Rename</button>
+      <button id="switchBtn" title="Switch machine">Switch →</button>
+      <button id="undoBtn" title="Undo last">Undo</button>
+      <button id="settingsBtn" title="Prices & options">Settings</button>
+      <button id="exportBtn" title="Export CSV">Export</button>
+      <button id="shareBtn" title="Share summary">Share</button>
+    </div>
+  </header>
+
+  <div id="wrap">
+    <div id="counters" class="theme-1">
+      <div class="row">
+        <div class="counter card">
+          <div class="label">PET ≤ 24 oz</div>
+          <button data-key="petU" data-delta="1">+</button>
+          <div id="petU" class="count">0</div>
+          <button data-key="petU" data-delta="-1">–</button>
+          <div class="hint">Tap number to edit • long-press + to +10</div>
+        </div>
+        <div class="counter card">
+          <div class="label">PET > 24 oz</div>
+          <button data-key="petO" data-delta="1">+</button>
+          <div id="petO" class="count">0</div>
+          <button data-key="petO" data-delta="-1">–</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="counter card">
+          <div class="label">Aluminum ≤ 24 oz</div>
+          <button data-key="aluU" data-delta="1">+</button>
+          <div id="aluU" class="count">0</div>
+          <button data-key="aluU" data-delta="-1">–</button>
+        </div>
+        <div class="counter card">
+          <div class="label">Aluminum > 24 oz</div>
+          <button data-key="aluO" data-delta="1">+</button>
+          <div id="aluO" class="count">0</div>
+          <button data-key="aluO" data-delta="-1">–</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="counter card">
+          <div class="label">Glass ≤ 24 oz</div>
+          <button data-key="glassU" data-delta="1">+</button>
+          <div id="glassU" class="count">0</div>
+          <button data-key="glassU" data-delta="-1">–</button>
+        </div>
+        <div class="counter card">
+          <div class="label">Glass > 24 oz</div>
+          <button data-key="glassO" data-delta="1">+</button>
+          <div id="glassO" class="count">0</div>
+          <button data-key="glassO" data-delta="-1">–</button>
+        </div>
+      </div>
+
+      <div class="card totals" id="totalsCard">
+        <!-- totals populate here -->
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <div style="display:flex; gap:8px; align-items:center; justify-content:center; flex-wrap:wrap; padding: 0 10px;">
+      <button id="reset" title="Reset counts for this machine">Reset</button>
+    </div>
+    <div id="footerNote">© Andrey Rudko • v2.0</div>
+  </footer>
+
+  <!-- Settings Modal -->
+  <dialog id="settingsDlg">
+    <div class="modal">
+      <h3>Prices & Options</h3>
+      <div class="field"><label>PET ≤ 24 oz price</label><input id="p_petU" type="number" step="0.01" /></div>
+      <div class="field"><label>PET > 24 oz price</label><input id="p_petO" type="number" step="0.01" /></div>
+      <div class="field"><label>Aluminum ≤ 24 oz price</label><input id="p_aluU" type="number" step="0.01" /></div>
+      <div class="field"><label>Aluminum > 24 oz price</label><input id="p_aluO" type="number" step="0.01" /></div>
+      <div class="field"><label>Glass ≤ 24 oz price</label><input id="p_glassU" type="number" step="0.01" /></div>
+      <div class="field"><label>Glass > 24 oz price</label><input id="p_glassO" type="number" step="0.01" /></div>
+      <div class="field"><label>Tap-to-edit needs confirmation</label><input id="confirmEdit" type="checkbox" /></div>
+      <div class="modal-actions">
+        <button id="cancelSettings" class="chip" style="background:#777">Cancel</button>
+        <button id="saveSettings" class="chip" style="background:#2e7d32">Save</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script>
+    // ---------- State ----------
+    const DEFAULT_PRICES = { petU: 0.05, petO: 0.10, aluU: 0.05, aluO: 0.10, glassU: 0.10, glassO: 0.20 };
+    const state = JSON.parse(localStorage.getItem('rc_state_v2') || 'null') || {
+      machine: 1,
+      names: { 1: 'Machine 1', 2: 'Machine 2' },
+      counts: {
+        1: { petU:0, petO:0, aluU:0, aluO:0, glassU:0, glassO:0 },
+        2: { petU:0, petO:0, aluU:0, aluO:0, glassU:0, glassO:0 }
+      },
+      prices: DEFAULT_PRICES,
+      light: false,
+      confirmEdit: false,
+      undo: []
+    };
+
+    // ---------- Elements ----------
+    const body = document.body;
+    const countersDiv = document.getElementById('counters');
+    const switchBtn = document.getElementById('switchBtn');
+    const resetBtn = document.getElementById('reset');
+    const modeBtn = document.getElementById('modeBtn');
+    const editNameBtn = document.getElementById('editNameBtn');
+    const undoBtn = document.getElementById('undoBtn');
+    const settingsBtn = document.getElementById('settingsBtn');
+    const exportBtn = document.getElementById('exportBtn');
+    const shareBtn = document.getElementById('shareBtn');
+    const machineText = document.getElementById('machineText');
+    const totalsCard = document.getElementById('totalsCard');
+    const settingsDlg = document.getElementById('settingsDlg');
+
+    // ---------- Helpers ----------
+    const save = () => localStorage.setItem('rc_state_v2', JSON.stringify(state));
+    const clamp = (n, lo=0, hi=9999) => Math.max(lo, Math.min(hi, n|0));
+    const fmtMoney = (n) => '$' + n.toFixed(2);
+
+    function currentCounts() { return state.counts[state.machine]; }
+
+    function pushUndo(entry) {
+      state.undo.push({ ...entry, at: Date.now() });
+      if (state.undo.length > 100) state.undo.shift();
+      save();
+    }
+
+    function applyDelta(key, delta) {
+      const c = currentCounts();
+      const before = c[key];
+      c[key] = clamp(before + delta);
+      pushUndo({ machine: state.machine, key, delta: -delta }); // inverse for undo
+      save();
+      render();
+    }
+
+    function setCount(key, value) {
+      const c = currentCounts();
+      const before = c[key];
+      const v = clamp(value);
+      c[key] = v;
+      pushUndo({ machine: state.machine, key, delta: before - v });
+      save();
+      render();
+    }
+
+    function totalsFor(machine = state.machine) {
+      const c = state.counts[machine];
+      const sum = Object.values(c).reduce((a,b)=>a+b,0);
+      const byMat = {
+        PET: c.petU + c.petO,
+        ALU: c.aluU + c.aluO,
+        GLS: c.glassU + c.glassO
+      };
+      const revenue =
+        c.petU * state.prices.petU +
+        c.petO * state.prices.petO +
+        c.aluU * state.prices.aluU +
+        c.aluO * state.prices.aluO +
+        c.glassU * state.prices.glassU +
+        c.glassO * state.prices.glassO;
+      return { sum, byMat, revenue };
+    }
+
+    function renderTotals() {
+      const { sum, byMat, revenue } = totalsFor();
+      totalsCard.innerHTML = `
+        <div><b>Total Items</b></div><div>${sum}</div>
+        <div>PET total</div><div>${byMat.PET}</div>
+        <div>Aluminum total</div><div>${byMat.ALU}</div>
+        <div>Glass total</div><div>${byMat.GLS}</div>
+        <div>Estimated revenue</div><div class="money">${fmtMoney(revenue)}</div>
+      `;
+    }
+
+    function render() {
+      // theme
+      body.classList.toggle('light', !!state.light);
+      countersDiv.classList.toggle('theme-1', state.machine === 1);
+      countersDiv.classList.toggle('theme-2', state.machine === 2);
+      // header text
+      machineText.textContent = `Currently on: ${state.names[state.machine]}`;
+      // numbers
+      const c = currentCounts();
+      for (const key in c) {
+        const el = document.getElementById(key);
+        if (el) el.textContent = c[key];
+      }
+      renderTotals();
+    }
+
+    function switchMachine() {
+      countersDiv.classList.add('animate');
+      setTimeout(() => {
+        state.machine = state.machine === 1 ? 2 : 1;
+        save();
+        render();
+      }, 100);
+      setTimeout(() => countersDiv.classList.remove('animate'), 200);
+    }
+
+    function resetCounts() {
+      if (!confirm('Reset all counts for this machine?')) return;
+      const c = currentCounts();
+      for (const key in c) {
+        if (c[key] !== 0) pushUndo({ machine: state.machine, key, delta: c[key] });
+        c[key] = 0;
+      }
+      save();
+      render();
+    }
+
+    function toggleMode() {
+      state.light = !state.light; save(); render();
+    }
+
+    function renameMachine() {
+      const current = state.names[state.machine];
+      const name = prompt('Rename machine:', current);
+      if (!name) return;
+      state.names[state.machine] = name.trim();
+      save(); render();
+    }
+
+    function showSettings() {
+      // populate
+      const ids = ['petU','petO','aluU','aluO','glassU','glassO'];
+      ids.forEach(id => document.getElementById('p_'+id).value = state.prices[id].toFixed(2));
+      document.getElementById('confirmEdit').checked = !!state.confirmEdit;
+      settingsDlg.showModal();
+    }
+
+    function saveSettings() {
+      const ids = ['petU','petO','aluU','aluO','glassU','glassO'];
+      ids.forEach(id => state.prices[id] = Number(document.getElementById('p_'+id).value) || 0);
+      state.confirmEdit = !!document.getElementById('confirmEdit').checked;
+      save();
+      settingsDlg.close();
+      render();
+    }
+
+    function exportCSV() {
+      const rows = [];
+      rows.push(['Timestamp', new Date().toISOString()]);
+      rows.push(['Machine', state.names[state.machine]]);
+      rows.push([]);
+      rows.push(['Category', 'Count', 'Price', 'Subtotal']);
+      const c = currentCounts();
+      for (const key of ['petU','petO','aluU','aluO','glassU','glassO']) {
+        const price = state.prices[key];
+        const subtotal = c[key]*price;
+        rows.push([key, c[key], price.toFixed(2), subtotal.toFixed(2)]);
+      }
+      const t = totalsFor();
+      rows.push([]);
+      rows.push(['TOTAL ITEMS', t.sum]);
+      rows.push(['EST. REVENUE', t.revenue.toFixed(2)]);
+      const csv = rows.map(r => r.join(',')).join('\n');
+      const blob = new Blob([csv], {type: 'text/csv'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `recycling_${Date.now()}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function shareSummary() {
+      const t = totalsFor();
+      const text = [
+        `Summary — ${state.names[state.machine]}`,
+        `PET: ${t.byMat.PET}`,
+        `Aluminum: ${t.byMat.ALU}`,
+        `Glass: ${t.byMat.GLS}`,
+        `Total items: ${t.sum}`,
+        `Estimated revenue: ${fmtMoney(t.revenue)}`
+      ].join('\n');
+      if (navigator.share) {
+        navigator.share({ title: 'Recycling Summary', text });
+      } else {
+        navigator.clipboard.writeText(text);
+        alert('Summary copied to clipboard.');
+      }
+    }
+
+    function undo() {
+      const last = state.undo.pop();
+      if (!last) return;
+      const m = last.machine;
+      const key = last.key;
+      const delta = last.delta;
+      state.counts[m][key] = clamp(state.counts[m][key] + delta);
+      save();
+      render();
+    }
+
+    // Tap-to-edit numeric counts (single source of truth, no duplicates)
+    function makeEditable(id) {
+      const span = document.getElementById(id);
+      const old = span.textContent;
+      if (state.confirmEdit && !confirm('Edit this number?')) return;
+      const inp = document.createElement('input');
+      inp.type = 'number';
+      inp.min = 0; inp.max = 9999;
+      inp.value = old;
+      inp.style.width = '80px';
+      inp.style.fontSize = '1.4rem';
+      inp.style.textAlign = 'center';
+      span.replaceWith(inp);
+      inp.focus(); inp.select();
+      const finish = () => {
+        const val = clamp(+inp.value || 0);
+        const key = id;
+        setCount(key, val);
+        // the render() call will recreate span with new text
+      };
+      inp.addEventListener('blur', finish);
+      inp.addEventListener('keydown', e => {
+        if (e.key === 'Enter') finish();
+        if (e.key === 'Escape') { inp.value = old; finish(); }
+      });
+    }
+
+    function bindCountEditors() {
+      document.querySelectorAll('.count').forEach(div => {
+        div.onclick = () => makeEditable(div.id);
+      });
+    }
+
+    function bindButtons() {
+      document.querySelectorAll('button[data-key]').forEach(btn => {
+        const key = btn.getAttribute('data-key');
+        const delta = Number(btn.getAttribute('data-delta'));
+
+        // Click increments 1/-1
+        btn.addEventListener('click', () => applyDelta(key, delta));
+
+        // Long-press + => +10
+        let pressTimer = null;
+        btn.addEventListener('touchstart', () => {
+          if (delta > 0) {
+            pressTimer = setTimeout(() => {
+              applyDelta(key, 10);
+            }, 500);
+          }
+        }, {passive:true});
+        btn.addEventListener('touchend', () => { if (pressTimer) clearTimeout(pressTimer); }, {passive:true});
+        btn.addEventListener('touchmove', () => { if (pressTimer) clearTimeout(pressTimer); }, {passive:true});
+      });
+    }
+
+    // Swipe to switch machine
+    let startX = null;
+    document.addEventListener('touchstart', e => startX = e.touches[0].clientX, {passive:true});
+    document.addEventListener('touchend', e => {
+      if (startX === null) return;
+      const endX = e.changedTouches[0].clientX;
+      if (Math.abs(endX - startX) > 60) switchMachine();
+      startX = null;
+    }, {passive:true});
+
+    // Wire up top buttons
+    modeBtn.onclick = toggleMode;
+    editNameBtn.onclick = renameMachine;
+    switchBtn.onclick = switchMachine;
+    resetBtn.onclick = resetCounts;
+    undoBtn.onclick = undo;
+    settingsBtn.onclick = showSettings;
+    exportBtn.onclick = exportCSV;
+    shareBtn.onclick = shareSummary;
+
+    // Settings modal
+    document.getElementById('cancelSettings').onclick = () => settingsDlg.close();
+    document.getElementById('saveSettings').onclick = saveSettings;
+
+    // Initial render + bindings
+    render();
+    bindCountEditors();
+    bindButtons();
+
+    // PWA service worker
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(()=>{});
+    }
+  </script>
+</body>
+</html>
